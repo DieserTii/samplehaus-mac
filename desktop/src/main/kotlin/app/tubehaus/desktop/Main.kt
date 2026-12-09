@@ -43,6 +43,12 @@ import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import androidx.compose.runtime.collectAsState
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import com.sun.jna.WString
+import com.sun.jna.win32.StdCallLibrary
+import app.tubehaus.ui.AppLog
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import okio.Path
 import okio.Path.Companion.toOkioPath
 import java.net.URI
@@ -79,9 +85,34 @@ private val linuxCache = System.getenv("XDG_CACHE_HOME")?.takeIf { it.startsWith
 class DesktopPlatform : Platform {
     override val name = "desktop"
     // Windows: %APPDATA%; macOS: ~/Library/Application Support (and Caches); Linux: XDG config and cache folders
-    override val dataDir: Path = File(System.getenv("APPDATA") ?: if (isMac) "$home/Library/Application Support" else linuxConfig, "TubeHaus").toOkioPath()
-    override val cacheDir: Path = File(System.getenv("LOCALAPPDATA") ?: if (isMac) "$home/Library/Caches" else linuxCache, "TubeHaus").toOkioPath()
+    private val configBase = File(System.getenv("APPDATA") ?: if (isMac) "$home/Library/Application Support" else linuxConfig)
+    private val cacheBase = File(System.getenv("LOCALAPPDATA") ?: if (isMac) "$home/Library/Caches" else linuxCache)
+    override val dataDir: Path = File(configBase, "SampleHaus").toOkioPath()
+    override val cacheDir: Path = File(cacheBase, "SampleHaus").toOkioPath()
+    init {
+        // SampleHaus hieß bis hierher TubeHaus: beim ersten Start den Daten- und den Cache-Ordner
+        // umbenennen (kopieren, wenn etwas gesperrt ist), damit Einstellungen, Playlists, Sampling-Notizen
+        // und der Waveform-Cache mitkommen
+        migrate(File(configBase, "TubeHaus"), File(configBase, "SampleHaus"))
+        migrate(File(cacheBase, "TubeHaus"), File(cacheBase, "SampleHaus"))
+    }
+    private fun migrate(from: File, to: File) {
+        if (!from.isDirectory || to.exists()) return
+        runCatching { java.nio.file.Files.move(from.toPath(), to.toPath()) }.onFailure {
+            runCatching { from.copyRecursively(to) }
+        }
+    }
+    /** SampleHaus: das eigene Zeichen (logo.png aus den Ressourcen, dekodiert mit Skia) wie auf iOS */
+    override val logoBitmap: androidx.compose.ui.graphics.ImageBitmap? by lazy {
+        runCatching {
+            javaClass.getResourceAsStream("/logo.png")?.use { s ->
+                org.jetbrains.skia.Image.makeFromEncoded(s.readBytes()).toComposeImageBitmap()
+            }
+        }.getOrNull()
+    }
     override val touch = false
+    /** SampleHaus: der Desktop dekodiert den Ton offline (AudioExtract): die Farbwelle ist verfügbar */
+    override val canWaveform: Boolean get() = true
     /** Pretendard, one variable font file for every weight (resources: common/fonts) */
     override val font: androidx.compose.ui.text.font.FontFamily? by lazy {
         val data = DesktopPlatform::class.java.getResourceAsStream("/PretendardVariable.ttf")?.use { it.readBytes() } ?: return@lazy null
@@ -119,7 +150,24 @@ class DesktopPlatform : Platform {
         return false
     }
 
+    /** SampleHaus: Text in die Zwischenablage, für Backups über obsidian://advanced-uri mit clipboard=true */
+    override fun copyToClipboard(text: String): Boolean {
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+        return true
+    }
+
     override fun installUpdate(url: String, progress: (Float) -> Unit, done: (Boolean) -> Unit) = WinUpdate.install(url, progress, done)
+
+    /**
+     * SampleHaus: der 🎯-Knopf (BPM & Tonart) im Notizformular: eine zweite, stumme mpv-Instanz
+     * dekodiert den Ton des laufenden Videos ab der Stelle (AudioExtract) und der Analyzer erkennt
+     * BPM und Tonart daraus.
+     */
+    override suspend fun extractAudio(positionMs: Long, seconds: Int, onProgress: (Int) -> Unit): app.tubehaus.sampling.analyze.CapturedAudio? =
+        AudioExtract.extract(mpv.libmpv, mpv.audioSourceUrl(), positionMs, seconds, File(cacheBase, "SampleHaus"), onProgress)
+
+    /** SampleHaus: der Grund, warum das letzte extractAudio null geliefert hat (AudioExtract) */
+    override val lastExtractError: String get() = AudioExtract.lastError
 
     override fun openExternal(url: String) {
         // Linux: through xdg-open, only http(s) links (see LinuxOpen); Desktop if xdg-open can't open it
@@ -131,7 +179,21 @@ class DesktopPlatform : Platform {
     }
 
     private fun browse(url: String) {
+        // JDK-8379478 (the January 2026 CPU update): Desktop.browse opens every address in the default
+        // browser instead of the system's protocol handler, so obsidian:// only opened an empty browser
+        // window. On Windows everything that is not a web address goes straight to the shell instead.
+        if (isWindows && !url.startsWith("http:") && !url.startsWith("https:")) return shellExecute(url)
         runCatching { Desktop.getDesktop().browse(URI(url)) }
+    }
+
+    /** opens an address with the handler Windows has registered for it (obsidian://, tubehaus://), any
+     * length; Desktop.browse stopped doing that (see browse above) */
+    private fun shellExecute(uri: String) {
+        runCatching {
+            val r = Native.load("shell32", Shell32::class.java).ShellExecuteW(null, null, WString(uri), null, null, 1)
+            val code = if (r == null) 0 else Pointer.nativeValue(r)
+            if (code in 1..32) AppLog.log("shell", "ShellExecute fehlgeschlagen, Code $code (31 = kein Handler registriert)")
+        }
     }
 
     override fun saveFile(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit) {
@@ -187,9 +249,9 @@ class DesktopPlatform : Platform {
         keepOnTop = on
         if (!pipOn) frame?.isAlwaysOnTop = on
     }
-    /** Pictures › TubeHaus, and the clipboard */
+    /** Pictures › SampleHaus, and the clipboard */
     override fun saveScreenshot(png: String, name: String): String? = runCatching {
-        val dir = File(home, "Pictures${File.separator}TubeHaus").apply { mkdirs() }
+        val dir = File(home, "Pictures${File.separator}SampleHaus").apply { mkdirs() }
         val out = File(dir, "$name.png")
         File(png).copyTo(out, overwrite = true)
         File(png).delete()
@@ -314,10 +376,13 @@ class DesktopPlatform : Platform {
 private var shown = false
 
 fun crashed(where: String, e: Throwable) {
-    val dir = File(System.getenv("APPDATA") ?: if (isMac) "$home/Library/Application Support" else linuxConfig, "TubeHaus")
+    // SampleHaus, mit Rueckfall auf den alten TubeHaus-Ordner, solange die Wanderung noch nicht lief
+    val base = File(System.getenv("APPDATA") ?: if (isMac) "$home/Library/Application Support" else linuxConfig)
+    val dir = File(base, "SampleHaus").takeIf { it.isDirectory } ?: File(base, "TubeHaus").takeIf { it.isDirectory }
+        ?: File(base, "SampleHaus").apply { mkdirs() }
     val log = File(dir, "crash.log")
     val text = buildString {
-        append("TubeHaus ").append(System.getProperty("jpackage.app-version") ?: "dev").append(" — ").append(java.time.LocalDateTime.now()).append('\n')
+        append("SampleHaus ").append(System.getProperty("jpackage.app-version") ?: "dev").append(" — ").append(java.time.LocalDateTime.now()).append('\n')
         append(System.getProperty("os.name")).append(' ').append(System.getProperty("os.version")).append(' ').append(System.getProperty("os.arch"))
         append(", Java ").append(System.getProperty("java.version")).append(", ").append(where).append("\n\n")
         append(e.stackTraceToString()).append("\n")
@@ -330,8 +395,8 @@ fun crashed(where: String, e: Throwable) {
     runCatching {
         javax.swing.JOptionPane.showMessageDialog(
             null,
-            "TubeHaus stopped because of an error:\n${e.javaClass.simpleName}: ${e.message ?: ""}\n\nThe details are in\n${log.absolutePath}\nPlease attach that file to a report at github.com/biolend83/tubehaus/issues",
-            "TubeHaus",
+            "SampleHaus stopped because of an error:\n${e.javaClass.simpleName}: ${e.message ?: ""}\n\nThe details are in\n${log.absolutePath}\nPlease attach that file to a report at github.com/DieserTii/samplehaus/issues",
+            "SampleHaus",
             javax.swing.JOptionPane.ERROR_MESSAGE,
         )
     }
@@ -354,7 +419,10 @@ fun main(args: Array<String>) {
 
 private fun startApp() {
     // Linux: fontconfig without bitmap-only fonts, before anything starts it: Skia crashed when one was the fallback (see LinuxFonts)
-    LinuxFonts.apply(File(linuxCache, "TubeHaus"))
+    LinuxFonts.apply(File(linuxCache, "SampleHaus"))
+    // SampleHaus: kein eigener Release-Kanal — nie ein Update des TubeHaus-Upstreams anbieten,
+    // das die App beim Installieren einfach ueberschriebe (clients.json fuer die Streams bleibt aktiv)
+    app.tubehaus.engine.Remote.releasesEnabled = false
     // Windows: a window that grows is not painted white first (the flash while it opened maximized)
     System.setProperty("sun.awt.noerasebackground", "true")
     // Linux: the desktop's scale (200% on a HiDPI screen), before the window system starts (#195)
@@ -365,7 +433,7 @@ private fun startApp() {
     // macOS: the title bar's light or dark look is fixed when the window system starts, so it is
     // chosen here from the saved theme (dark and black: dark; light: light; otherwise the system's)
     if (isMac) {
-        val dir = File("$home/Library/Application Support", "TubeHaus")
+        val dir = File("$home/Library/Application Support", "SampleHaus")
         val theme = runCatching { Regex(""""dark"\s*:\s*(\d)""").find(File(dir, "settings.json").readText())?.groupValues?.get(1) }.getOrNull()
         System.setProperty("apple.awt.application.appearance", when (theme) { "2", "3" -> "NSAppearanceNameDarkAqua"; "1" -> "NSAppearanceNameAqua"; else -> "system" })
     }
@@ -463,15 +531,15 @@ private fun startApp() {
             kotlinx.coroutines.delay(5_000)
             Background.trim()
         }
-        AppWindow(state, platform, ws, "TubeHaus", visible = shown, onQuit = quit) {
+        AppWindow(state, platform, ws, "SampleHaus", visible = shown, onQuit = quit) {
             // to the tray while something plays, or always when Settings says so
             if (isWindows && (state.store.settings.value.closeToTray || state.player.state.value.playing)) shown = false else quit()
         }
-        if (isWindows) AppTray(state, platform, title = "TubeHaus", onOpen = { shown = true }, onQuit = quit)
+        if (isWindows) AppTray(state, platform, title = "SampleHaus", onOpen = { shown = true }, onQuit = quit)
         for (x in extras) androidx.compose.runtime.key(x) {
             val xs = rememberWindowState(size = DpSize(1100.dp, 720.dp))
             x.platform.window = xs
-            AppWindow(x.state, x.platform, xs, x.video.title.ifEmpty { "TubeHaus" }, onQuit = quit) {
+            AppWindow(x.state, x.platform, xs, x.video.title.ifEmpty { "SampleHaus" }, onQuit = quit) {
                 x.state.playback.close()
                 x.platform.mpv.shutdown()
                 extras.remove(x)
@@ -501,7 +569,7 @@ private fun AppWindow(state: AppState, platform: DesktopPlatform, ws: WindowStat
                 else when (e.key) {
                     // Esc leaves the window's own full screen too (macOS's green button) before it goes back
                     // the TV layout (TUBEHAUS_TV) takes Esc as the remote's Back, and the arrows itself
-                    Key.Escape -> if (platform.tv) false else if (!state.fullscreen && ws.placement == WindowPlacement.Fullscreen) {
+                    Key.Escape -> if (platform.tv || state.typing.value > 0) false else if (!state.fullscreen && ws.placement == WindowPlacement.Fullscreen) {
                         platform.leaveFullscreen(); true
                     } else state.back()
                     Key.F11 -> { state.setFull(!state.fullscreen); true }
@@ -514,7 +582,7 @@ private fun AppWindow(state: AppState, platform: DesktopPlatform, ws: WindowStat
                             !platform.tv && (if (arrow) e.isAltPressed else e.isMetaPressed) -> { if (back) state.back() else state.forward(); true }
                             platform.tv -> false
                             state.current is Screen.Shorts -> state.shortsKeys?.invoke(e.key) ?: false
-                            state.fullscreen || state.current is Screen.Watch -> playerKey(state, e.key)
+                            state.fullscreen || state.current is Screen.Watch -> state.typing.value == 0 && playerKey(state, e.key)
                             else -> false
                         }
                     }
@@ -523,9 +591,13 @@ private fun AppWindow(state: AppState, platform: DesktopPlatform, ws: WindowStat
                         platform.tv -> false
                         state.current is Screen.Shorts -> state.shortsKeys?.invoke(e.key) ?: false
                         state.fullscreen || state.current is Screen.Watch ->
-                            // < and > by the character (an AZERTY or AltGr layout puts them elsewhere), then the keys by place
-                            playerSpeedChar(state, e.utf16CodePoint) ||
-                                !e.isCtrlPressed && !e.isMetaPressed && !e.isAltPressed && playerKey(state, e.key, e.isShiftPressed)
+                            // SampleHaus: nobody is typing in a sampling text field (note form, settings sheet),
+                            // or this preview would eat every letter before the field: "t" switched theater mode,
+                            // the spacebar paused, digits and arrows sought
+                            state.typing.value == 0 &&
+                                // < and > by the character (an AZERTY or AltGr layout puts them elsewhere), then the keys by place
+                                (playerSpeedChar(state, e.utf16CodePoint) ||
+                                    !e.isCtrlPressed && !e.isMetaPressed && !e.isAltPressed && playerKey(state, e.key, e.isShiftPressed))
                         else -> false
                     }
                 }
@@ -579,4 +651,10 @@ private fun AppWindow(state: AppState, platform: DesktopPlatform, ws: WindowStat
  */
 private object NoWheelGlide : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
     override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity) = available
+}
+
+/** the Windows shell's ShellExecuteW (JNA): opens an address with the handler the system registered for it */
+@Suppress("FunctionName")
+private interface Shell32 : StdCallLibrary {
+    fun ShellExecuteW(hwnd: Pointer?, verb: WString?, file: WString, args: WString?, dir: WString?, show: Int): Pointer?
 }

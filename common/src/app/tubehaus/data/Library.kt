@@ -307,6 +307,8 @@ data class Settings(
     val kidsSaved: List<Boolean> = emptyList(),
     /** "This video at a glance" under the video (ui/Smart.kt) */
     val smart: Boolean = true,
+    /** SampleHaus: die Farbwelle des Videos (aus der Waveform-Erweiterung): "" aus, "player" im Player, "below" unter dem Video */
+    val waveform: String = "player",
     /** nearby devices (ui/Nearby.kt): on, this device's id and name, the devices allowed to steer it */
     val nearby: Boolean = false,
     val nearId: String = "",

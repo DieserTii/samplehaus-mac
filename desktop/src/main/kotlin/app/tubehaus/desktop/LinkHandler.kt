@@ -16,9 +16,11 @@ object LinkHandler {
     /** the YouTube link among a start's arguments, as an https link */
     fun fromArgs(args: Array<String>): String? = args.firstNotNullOfOrNull { clean(it) }
 
-    /** tubehaus://youtube.com/..., tubehaus:https://..., or a plain YouTube link; null for anything else */
+    /** samplehaus://youtube.com/..., tubehaus://youtube.com/..., or a plain YouTube link; null for anything else */
     fun clean(raw: String): String? {
         var s = raw.trim().trim('"')
+        // SampleHaus: das eigene Schema wie auf iOS; tubehaus:// bleibt fuer alte Links und Erweiterungen
+        if (s.startsWith("samplehaus:", ignoreCase = true)) s = s.substring(11).trimStart('/')
         if (s.startsWith("tubehaus:", ignoreCase = true)) s = s.substring(9).trimStart('/')
         if (s.startsWith("http://", true) || s.startsWith("https://", true)) s = s.substringAfter("://")
         val host = s.substringBefore('/').substringBefore('?').lowercase()
@@ -30,7 +32,8 @@ object LinkHandler {
         return "https://$s"
     }
 
-    /** Windows, the installed app: tubehaus:// opens this TubeHaus.exe (set again on each start, so a moved app stays right) */
+    /** Windows, the installed app: samplehaus:// (und tubehaus:// fuer alte Links) oeffnet diese
+     *  SampleHaus.exe (set again on each start, so a moved app stays right) */
     fun register() {
         if (!System.getProperty("os.name").startsWith("Windows")) return
         val exe = Autostart.exe ?: return
@@ -40,8 +43,18 @@ object LinkHandler {
             val text = """
                 |Windows Registry Editor Version 5.00
                 |
+                |[HKEY_CURRENT_USER\Software\Classes\samplehaus]
+                |@="URL:SampleHaus"
+                |"URL Protocol"=""
+                |
+                |[HKEY_CURRENT_USER\Software\Classes\samplehaus\DefaultIcon]
+                |@="\"$path\",0"
+                |
+                |[HKEY_CURRENT_USER\Software\Classes\samplehaus\shell\open\command]
+                |@="\"$path\" \"%1\""
+                |
                 |[HKEY_CURRENT_USER\Software\Classes\tubehaus]
-                |@="URL:TubeHaus"
+                |@="URL:SampleHaus"
                 |"URL Protocol"=""
                 |
                 |[HKEY_CURRENT_USER\Software\Classes\tubehaus\DefaultIcon]

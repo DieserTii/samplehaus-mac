@@ -10,7 +10,7 @@ import java.io.File
  */
 object Autostart {
     private const val KEY = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
-    private const val NAME = "TubeHaus"
+    private const val NAME = "SampleHaus"
     /** started by Windows: the window stays in the tray */
     const val FLAG = "--tray"
 

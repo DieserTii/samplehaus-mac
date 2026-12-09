@@ -16,6 +16,8 @@ import app.tubehaus.engine.Video
 import app.tubehaus.engine.urlDecode
 import app.tubehaus.rec.Feed
 import app.tubehaus.rec.Recommender
+import app.tubehaus.sampling.store.SamplingFileStore
+import app.tubehaus.waveform.WaveformModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,7 +90,17 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         InnerTube.identityFile = platform.dataDir / "identity.json"
         Remote.clientsFile = platform.dataDir / "clients.json"
         Remote.restoreClients()
+        // das Diagnoseprotokoll (AppLog) liegt neben den Daten, damit Fehlerursachen lesbar bleiben
+        AppLog.init(platform.dataDir)
     }
+
+    /** Sample-Notes: Notizen dieses Geraets (sampling.json + sampling-settings.json im Datenordner) */
+    val sampling = SamplingFileStore(platform.dataDir, scope)
+    /** SampleHaus: wie viele Sampling-Textflaechen (Notizformular, Sample-Einstellungen, Notiz bearbeiten)
+     *  offen oder fokussiert sind. Der Desktop (Main.kt) schaltet dafuer die Player-Kurztasten und
+     *  Esc-zurueck ab: das Fenster sieht jede Taste vor dem Textfeld, und ein "t" schalte sonst den
+     *  Theater-Modus um, eine Leertaste pausierte, Ziffern und Pfeile spulten. */
+    val typing = mutableStateOf(0)
 
     @Volatile private var filling = false
 
@@ -255,6 +267,8 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     val serverCast by lazy { ServerCast(this) }
     /** the player in use: this device's own, or a TV's while casting */
     val player by lazy { SwitchPlayer(platform.player, scope) }
+    /** SampleHaus: die Farbwelle des offenen Videos (die Waveform-Erweiterung als App-Funktion) */
+    val waveforms by lazy { WaveformModel(platform, player, scope) }
     val casting by lazy { Casting(this) }
     val playback = Playback(this)
     /** videos saved to watch without internet */

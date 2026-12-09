@@ -2,6 +2,9 @@ package app.tubehaus.ui
 
 import app.tubehaus.engine.Dislikes
 import app.tubehaus.engine.Details
+import app.tubehaus.sampling.ui.SamplingPanel
+import app.tubehaus.waveform.WaveformSection
+import app.tubehaus.waveform.WaveformStrip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.animation.animateContentSize
@@ -99,6 +103,15 @@ fun WatchScreen(app: AppState) {
     var transcriptOpen by remember(v.id) { mutableStateOf(false) }
     var descOpen by remember(v.id) { mutableStateOf(false) }
     val hasCaptions = !pb.stream?.captions.isNullOrEmpty()
+    // SampleHaus: die Farbwelle des Videos (Port der Waveform-Erweiterung): im Player oder unter dem Video
+    val wfSetting = app.store.settings.state.collectAsState().value.waveform
+    val pstate by app.player.state.collectAsState()
+    LaunchedEffect(v.id, wfSetting, pstate.durationMs, app.platform.onWifi) {
+        // im WLAN wird automatisch vorab berechnet, im Mobilfunknetz nur auf Knopfdruck
+        if (wfSetting != "off" && app.platform.canWaveform) app.waveforms.open(v.id, pstate.durationMs, app.platform.onWifi)
+    }
+    // das Verlassen der Seite stoppt die Analyse (der Zwischenstand ist pro Stück gesichert)
+    DisposableEffect(v.id) { onDispose { app.waveforms.close() } }
     // TV: the video plays on this page, beside what's next; OK on the video fills the screen
     // and Back comes back here (it used to fill the screen by itself, which got in the way)
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -131,6 +144,9 @@ fun WatchScreen(app: AppState) {
             if (theater) Box(Modifier.fillMaxWidth().heightIn(max = tallest).background(Color.Black), contentAlignment = Alignment.Center) {
                 PlayerBox(app, size = Modifier.aspectRatio(16f / 9f, matchHeightConstraintsFirst = true))
             }
+            // SampleHaus: die Farbwelle (Einstellung "player") liegt direkt unter dem Videofenster,
+            // nicht als Overlay darueber (da verdeckte sie die Progressbar)
+            if (theater && app.platform.canWaveform && wfSetting == "player") WaveformStrip(app, Modifier.fillMaxWidth().padding(top = 6.dp, start = 10.dp, end = 10.dp))
             // tablets and the desktop: the video and its details on the left; up next or the comments on the right
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 if (tablet) {
@@ -138,6 +154,8 @@ fun WatchScreen(app: AppState) {
                     // the description, buttons and channel move into the panel (Details)
                     Column(Modifier.weight(1f).fillMaxHeight().padding(12.dp), verticalArrangement = Arrangement.Center) {
                         PlayerBox(app, sideGestures = true)
+                        if (app.platform.canWaveform && wfSetting == "player") WaveformStrip(app, Modifier.fillMaxWidth().padding(top = 6.dp, start = 10.dp, end = 10.dp))
+                        if (app.platform.canWaveform && wfSetting == "below") WaveformSection(app)
                         if (set.underVideo != 2) Text(titleOf(v, app), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 10.dp))
                     }
@@ -148,6 +166,8 @@ fun WatchScreen(app: AppState) {
                     val cp = if (deskComments) rememberPager(sorted, { YouTube.comments(sorted ?: "") }, { YouTube.comments(it) }) else null
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 24.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)) {
                         if (!theater) item { Box(Modifier.clip(RoundedCornerShape(12.dp))) { PlayerBox(app) } }
+                        if (!theater && app.platform.canWaveform && wfSetting == "player") item { WaveformStrip(app, Modifier.fillMaxWidth().padding(top = 6.dp, start = 10.dp, end = 10.dp)) }
+                        if (!theater && app.platform.canWaveform && wfSetting == "below") item { WaveformSection(app) }
                         under(app, v, flush = true)
                         if (cp != null && token != null) {
                             item("chead") {
@@ -223,6 +243,8 @@ fun WatchScreen(app: AppState) {
                             } else pull.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
                         }
                     })
+                if (app.platform.canWaveform && wfSetting == "player") WaveformStrip(app, Modifier.fillMaxWidth().padding(top = 6.dp, start = 10.dp, end = 10.dp))
+                if (app.platform.canWaveform && wfSetting == "below") WaveformSection(app)
                 Box(Modifier.fillMaxSize().riseIn(v.id)) {
                     LazyColumn(Modifier.fillMaxSize()) {
                         under(app, v, openDescription = { commentsOpen = false; transcriptOpen = false; descOpen = true })
@@ -697,10 +719,12 @@ private fun ActionChip(icon: ImageVector, label: String, onClick: () -> Unit) {
 /** What sits under the video, by Settings → Under the video: everything, only the title, or nothing. */
 internal fun LazyListScope.under(app: AppState, v: Video, flush: Boolean = false, openDescription: (() -> Unit)? = null) {
     when (app.store.settings.value.underVideo) {
-        0 -> { item { Info(app, v, flush, openDescription) }; item { SmartCard(app, v) } }
+        0 -> item { Info(app, v, flush, openDescription) }
         1 -> item {
             Text(titleOf(v, app), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
         }
     }
+    // SampleHaus: die Samples zu diesem Video - Notizen, Marker, Bearbeiten und Loeschen, direkt unter dem Video
+    item { SamplingPanel(app, v.id, v.title) }
 }

@@ -41,7 +41,7 @@ object WinUpdate {
                 }
                 val msi = File(dir, "TubeHaus.msi")
                 val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build()
-                val r = http.send(HttpRequest.newBuilder(URI(url)).header("User-Agent", "TubeHaus").build(), HttpResponse.BodyHandlers.ofInputStream())
+                val r = http.send(HttpRequest.newBuilder(URI(url)).header("User-Agent", "SampleHaus").build(), HttpResponse.BodyHandlers.ofInputStream())
                 require(r.statusCode() == 200) { "HTTP ${r.statusCode()}" }
                 val total = r.headers().firstValueAsLong("Content-Length").orElse(-1)
                 r.body().use { inp ->
@@ -87,7 +87,7 @@ object WinUpdate {
                 }
                 val zip = File(dir, "TubeHaus.zip")
                 val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build()
-                val r = http.send(HttpRequest.newBuilder(URI(url)).header("User-Agent", "TubeHaus").build(), HttpResponse.BodyHandlers.ofInputStream())
+                val r = http.send(HttpRequest.newBuilder(URI(url)).header("User-Agent", "SampleHaus").build(), HttpResponse.BodyHandlers.ofInputStream())
                 require(r.statusCode() == 200) { "HTTP ${r.statusCode()}" }
                 val total = r.headers().firstValueAsLong("Content-Length").orElse(-1)
                 r.body().use { inp ->

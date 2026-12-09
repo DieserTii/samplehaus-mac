@@ -48,6 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tubehaus.sampling.ui.parseTimestamp
+import app.tubehaus.sampling.ui.sampleSongKey
 
 /** the seek bar: gaps between chapters, and while dragging the picture, chapter and time at that point */
 @Composable
@@ -70,6 +73,8 @@ internal fun SeekBar(app: AppState, st: PlayerState, dragging: Float?, onDrag: (
     val chapters = app.playback.chapters
     val board = app.playback.storyboard
     val live = app.playback.video?.live == true
+    // die Sampling-Notizen beobachten: ein neuer Punkt erscheint sofort, auch bei Pause
+    val sampling by app.sampling.store.data.collectAsState()
     val heat = app.playback.details?.heat?.takeIf { app.store.settings.value.heatmap && !live }
     Track(
         // live at the edge (the player stays a few seconds behind it): at the right end, not wandering with the buffer
@@ -77,7 +82,12 @@ internal fun SeekBar(app: AppState, st: PlayerState, dragging: Float?, onDrag: (
         buffered = if (live && st.durationMs - st.positionMs < 30_000) 1f else (st.bufferedMs.toFloat() / st.durationMs).coerceIn(0f, 1f),
         color = Red, onDrag = onDrag, onDone = onDone,
         modifier = Modifier.fillMaxWidth(),
+        // Kapitelmarken und die Sampling-Notizen dieses Videos als Punkte auf der Leiste
         marks = chapters.drop(1).map { it.startMs.toFloat() / st.durationMs },
+        // die Notizen als größere, gelbe Marken (die Kapitel bleiben schmale Lücken)
+        noteMarks = sampling.history[sampleSongKey(app.playback.video?.title ?: "")].orEmpty()
+                .mapNotNull { parseTimestamp(it.timestamp) }
+                .map { (it * 1000.0 / st.durationMs).toFloat() },
         heat = heat?.points ?: emptyList(),
         spans = if (live || !app.store.settings.value.sponsor) emptyList() else app.playback.segments.map { s ->
             (s.startMs.toFloat() / st.durationMs)..(s.endMs.toFloat() / st.durationMs) to Color(SponsorBlock.color(s.category))
@@ -122,6 +132,8 @@ internal fun Track(
     modifier: Modifier = Modifier, buffered: Float = 0f,
     /** where chapters begin (0..1): small gaps in the bar */
     marks: List<Float> = emptyList(),
+    /** SampleHaus: where sampling notes sit (0..1): taller marks in the sampling colour, over the bar */
+    noteMarks: List<Float> = emptyList(),
     /** drawn above the handle while it is held (the seek bar's preview) */
     above: (@Composable (Float) -> Unit)? = null,
     /** "Most replayed": 0..1 for equal slices of the first [heatSpan] of the bar */
@@ -208,6 +220,8 @@ internal fun Track(
                 Box(Modifier.offset(x = wide * a).width(maxOf(3.dp, wide * (r.endInclusive.coerceIn(a, 1f) - a))).height(thick).background(c))
             }
             for (m in marks) if (m in 0.01f..0.99f) Box(Modifier.offset(x = wide * m - 1.dp).width(2.dp).height(thick).background(Color(0xCC000000)))
+            // SampleHaus: die Notiz-Punkte ragen über die Leiste hinaus, in der Sampling-Farbe (wie die Sterne)
+            for (m in noteMarks) if (m in 0.01f..0.99f) Box(Modifier.align(Alignment.Center).offset(x = wide * m - 1.5.dp).width(3.dp).height(10.dp).background(Color(0xFFFFB300), RoundedCornerShape(1.5.dp)))
         }
         val full = constraints.maxWidth
         val h = held ?: mouseAt

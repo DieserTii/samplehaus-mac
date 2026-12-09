@@ -76,10 +76,10 @@ object StayAwake {
         val ok = runCatching {
             // GNOME: inhibit idle (8: the screen blanking and locking) and suspend (4)
             DBus.call(c, "org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Inhibit",
-                "susu", listOf("TubeHaus", 0, "Playing a video", 8 or 4))
+                "susu", listOf("SampleHaus", 0, "Playing a video", 8 or 4))
         }.getOrNull() ?: runCatching {
             DBus.call(c, "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver", "Inhibit",
-                "ss", listOf("TubeHaus", "Playing a video"))
+                "ss", listOf("SampleHaus", "Playing a video"))
         }.getOrNull()
         if (ok == null) { runCatching { c.close() }; System.err.println("[awake] no screensaver inhibitor on the session bus"); return }
         bus = c

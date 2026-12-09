@@ -93,7 +93,7 @@ private suspend fun uploadAlerts(state: AppState, icon: TrayIcon, onAlert: (Vide
                         val v = fresh[0]
                         onAlert(v)
                         icon.actionCommand = ""
-                        icon.displayMessage(v.author.ifEmpty { "TubeHaus" }, v.title, TrayIcon.MessageType.NONE)
+                        icon.displayMessage(v.author.ifEmpty { "SampleHaus" }, v.title, TrayIcon.MessageType.NONE)
                     } else {
                         onAlert(null)
                         icon.actionCommand = ALERT_MANY

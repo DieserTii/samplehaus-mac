@@ -94,6 +94,20 @@ class MpvPlayer : VideoPlayer {
 
     val available get() = lib != null
 
+    /** SampleHaus: libmpv für die BPM-/Tonart-Erkennung (AudioExtract); null ohne mpv */
+    val libmpv: LibMpv? get() = lib
+
+    /**
+     * SampleHaus: die Adresse, aus der die BPM-/Tonart-Erkennung (AudioExtract) den Ton liest:
+     * der Audio-Stream des laufenden Videos, durch denselben lokalen Proxy wie im Player.
+     * Null ohne Video, bei einem Live-Stream oder ohne Ton.
+     */
+    fun audioSourceUrl(): String? {
+        val s = stream ?: return null
+        if (s.live) return null
+        return pickAudio(s)?.let { source(it.url) }
+    }
+
     // ------------------------------------------------------------------ the picture
     /** where mpv draws, at the current size */
     private class Target(val w: Int, val h: Int) {
@@ -175,7 +189,7 @@ class MpvPlayer : VideoPlayer {
             box = boxStyle == "background-box" || o("sub-border-style", "opaque-box") >= 0
             if (box) o("sub-shadow-offset", "0") else o("sub-border-size", "2.5")
             capOpts { k, v -> o(k, v) }
-            o("audio-display", "no"); o("audio-client-name", "TubeHaus")
+            o("audio-display", "no"); o("audio-client-name", "SampleHaus")
             o("audio-device", audioDevice.ifEmpty { "auto" })
             o("terminal", "no"); o("msg-level", "all=warn")
             if (l.mpv_initialize(p) < 0) { l.mpv_terminate_destroy(p); return null }

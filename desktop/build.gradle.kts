@@ -64,20 +64,20 @@ compose.desktop {
                 os.startsWith("Mac") -> targetFormats(TargetFormat.Dmg)
                 else -> targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
             }
-            packageName = "TubeHaus"
+            packageName = "SampleHaus"
             packageVersion = appVersion
-            description = "YouTube on your own terms"
-            vendor = "TubeHaus"
+            description = "YouTube mit Sampling-Notizen"
+            vendor = "SampleHaus"
             copyright = "GPL-3.0"
             // libmpv-2.dll goes in resources/windows (not in git: see README)
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             modules("java.net.http", "jdk.unsupported", "jdk.httpserver")
             windows {
-                menuGroup = "TubeHaus"
+                menuGroup = "SampleHaus"
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
-                upgradeUuid = "6f1d1c8e-3c43-4a8e-9a55-1b6a8f2a7c11"
+                upgradeUuid = "0bf4ba4f-4836-4343-9da5-f3ba2e51e23b"
                 iconFile.set(project.layout.projectDirectory.file("icon.ico"))
             }
             // macOS: libmpv comes inside the app (resources/macos, filled by CI from Homebrew), else Homebrew's or

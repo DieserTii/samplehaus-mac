@@ -25,6 +25,36 @@ object Sys {
     /** the hour of the day here, 0..23 */
     fun hour(): Int = java.time.LocalTime.now().hour
 
+    /** "7.12.2026", wie toLocaleDateString("de-DE") der Sample-Notes-Erweiterung */
+    fun deDate(ms: Long): String =
+        java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy").withLocale(Locale.GERMANY)
+            .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+
+    /** "07.12.26, 21:45", wie toLocaleString("de-DE", kurz/kurz) der Sample-Notes-Erweiterung */
+    fun deDateTime(ms: Long): String =
+        java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy, HH:mm").withLocale(Locale.GERMANY)
+            .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+
+    /** "2026-12-08", für Backup-Dateinamen (wie backupFileName() in backup.js) */
+    fun ymd(ms: Long): String =
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")
+            .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+
+    /** "07.12.2026 21:45", die Kopfzeile eines Backups (wie der stamp in buildBackupMarkdown) */
+    fun deStamp(ms: Long): String =
+        java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withLocale(Locale.GERMANY)
+            .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+
+    /** "2145", für die Snapshot-Backup-Dateinamen ("-HHMM-snapshot.md") */
+    fun hmFile(ms: Long): String =
+        java.time.format.DateTimeFormatter.ofPattern("HHmm")
+            .format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+
+    /** "2026-12-08T05:49:00.123Z", wie new Date().toISOString() (createdAt im Backup) */
+    fun isoUtc(ms: Long): String =
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
+            .withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.ofEpochMilli(ms))
+
     /** "13:05" (or "1:05 PM"), the device's way */
     fun shortTime(ms: Long): String = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ms))
 

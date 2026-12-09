@@ -22,6 +22,11 @@ object Remote {
         (githubToken?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap())
     const val DAY = 86_400_000L
 
+    /** SampleHaus (dieser Fork): der Desktop schaltet das ab — die App darf nie ein Update des
+     *  TubeHaus-Upstreams anbieten und sich damit beim Installieren selbst ueberschreiben.
+     *  clients.json (die Stream-Fixes) bleibt davon unberuehrt. */
+    @Volatile var releasesEnabled: Boolean = true
+
     /** where the last good client list is kept; set by the app */
     @Volatile var clientsFile: okio.Path? = null
 
@@ -66,6 +71,7 @@ object Remote {
 
     /** the releases of [tag]'s line on GitHub, newest first, with what each one changed; null when GitHub can't be reached */
     suspend fun releaseNotes(tag: String = "app-v"): List<Notes>? {
+        if (!releasesEnabled) return null
         val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
         val list = runCatching { parse(text).arr }.getOrNull() ?: return null
         return list.filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
@@ -122,6 +128,7 @@ object Remote {
 
     /** the same, with [pick] choosing the file by its name */
     suspend fun newerReleaseWhere(tag: String, current: String, pick: ((String) -> Boolean)?): Release? {
+        if (!releasesEnabled) return null
         val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
         val best = runCatching { parse(text).arr }.getOrNull().orEmpty()
             .filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }

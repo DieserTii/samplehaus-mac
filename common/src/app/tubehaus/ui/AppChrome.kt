@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
@@ -80,7 +81,7 @@ private var introDone = false
 @Composable
 internal fun OpeningIntro(app: AppState) {
     if (introDone) return
-    val word = "TubeHaus"
+    val word = "SampleHaus"
     val mark = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
     val letters = remember { List(word.length) { Animatable(0f) } }
@@ -128,7 +129,14 @@ internal fun OpeningIntro(app: AppState) {
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HouseMark(Modifier.zIndex(1f).size(width = 64.dp, height = 54.dp).graphicsLayer {
+            // SampleHaus: das eigene Zeichen, wo die Plattform eins hat (das App-Icon), sonst das Haus
+            val introLogo = LocalPlatform.current.logoBitmap
+            if (introLogo != null) {
+                Image(bitmap = introLogo, contentDescription = null,
+                    modifier = Modifier.size(64.dp).zIndex(1f).graphicsLayer {
+                        val k = 2.2f - 1.2f * mark.value; scaleX = k; scaleY = k; alpha = mark.value.coerceIn(0f, 1f)
+                    }.clip(RoundedCornerShape(14.dp)))
+            } else HouseMark(Modifier.zIndex(1f).size(width = 64.dp, height = 54.dp).graphicsLayer {
                 val k = 2.2f - 1.2f * mark.value; scaleX = k; scaleY = k; alpha = mark.value.coerceIn(0f, 1f)
             })
             Row(Modifier.padding(start = 12.dp).onSizeChanged { wordW = it.width.toFloat() }) {
@@ -148,14 +156,20 @@ internal fun OpeningIntro(app: AppState) {
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        // the computer: the house on its dark rounded square, as the app's icon in the taskbar and on the .exe
-        val p = LocalPlatform.current
-        if (!p.touch && !p.tv) Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.5.dp)).background(Color(0xFF14283F)), contentAlignment = Alignment.Center) {
-            HouseMark(Modifier.fillMaxSize().padding(4.dp))
+        // SampleHaus: das eigene Zeichen als Bild (das App-Icon), wo die Plattform eins hat
+        val logo = LocalPlatform.current.logoBitmap
+        if (logo != null) {
+            Image(bitmap = logo, contentDescription = null, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.5.dp)))
+        } else {
+            // the computer: the house on its dark rounded square, as the app's icon in the taskbar and on the .exe
+            val p = LocalPlatform.current
+            if (!p.touch && !p.tv) Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.5.dp)).background(Color(0xFF14283F)), contentAlignment = Alignment.Center) {
+                HouseMark(Modifier.fillMaxSize().padding(4.dp))
+            }
+            else HouseMark(Modifier.size(width = 26.dp, height = 22.dp))
         }
-        else HouseMark(Modifier.size(width = 26.dp, height = 22.dp))
         Spacer(Modifier.width(6.dp))
-        Text("TubeHaus", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
+        Text("SampleHaus", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
     }
 }
 

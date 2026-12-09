@@ -27,7 +27,7 @@ object MpvDownload {
     }
     private val dir: File by lazy {
         val data = System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: (System.getProperty("user.home") + "/.local/share")
-        File(data, "TubeHaus/libmpv")
+        File(data, "SampleHaus/libmpv")
     }
     /** the downloaded libmpv, when it is there */
     val lib: File? get() = File(dir, "libmpv.so.2").takeIf { possible && it.isFile }
@@ -57,7 +57,7 @@ object MpvDownload {
             val c = URI(u).toURL().openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
             c.connectTimeout = 15_000; c.readTimeout = 30_000
-            c.setRequestProperty("User-Agent", "TubeHaus")
+            c.setRequestProperty("User-Agent", "SampleHaus")
             val code = c.responseCode
             if (code in 300..399) { u = URI(u).resolve(c.getHeaderField("Location")).toString(); c.disconnect(); return@repeat }
             if (code != 200) error("HTTP $code")

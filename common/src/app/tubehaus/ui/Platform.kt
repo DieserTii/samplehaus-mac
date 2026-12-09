@@ -25,6 +25,10 @@ interface Platform {
     val weak: Boolean get() = false
     /** videos can be saved to watch without internet (every app does; a platform without it can say so) */
     val canDownload: Boolean get() = true
+    /** SampleHaus: das Gerät kann Audio aus dem laufenden Video offline dekodieren (iOS: die Farbwelle, waveform/Waveform.kt) */
+    val canWaveform: Boolean get() = false
+    /** SampleHaus: WLAN (oder Ethernet), nicht Mobilfunk: die Farbwelle darf automatisch vorab berechnet werden */
+    val onWifi: Boolean get() = true
     /** Windows: TubeHaus has an icon by the clock it can stay in (desktop/TrayMenu.kt) */
     val hasTray: Boolean get() = false
     /** Windows: TubeHaus can start with Windows, in the tray (desktop/Autostart.kt) */
@@ -62,8 +66,27 @@ interface Platform {
     fun openLinkSettings() {}
     fun startPip() {}
 
+    /**
+     * SampleHaus: [seconds] Mono-PCM ab [positionMs] aus dem laufenden Video, fuer die
+     * BPM-/Tonart-Erkennung; [onProgress] meldet die schon geladenen Sekunden; null, wo die
+     * Plattform es nicht hergibt.
+     */
+    suspend fun extractAudio(positionMs: Long, seconds: Int, onProgress: (Int) -> Unit): app.tubehaus.sampling.analyze.CapturedAudio? = null
+
+    /**
+     * SampleHaus: der Grund, warum das letzte extractAudio null geliefert hat ("" = unbekannt
+     * oder gar nicht versucht); nur fuer die Anzeige, etwa den Fehlertext der Waveform.
+     */
+    val lastExtractError: String get() = ""
+
     /** a share sheet where there is one; false when the link was copied to the clipboard instead */
     fun share(title: String, url: String): Boolean
+    /**
+     * SampleHaus: Text in die Zwischenablage, für Backups über obsidian://advanced-uri mit
+     * clipboard=true („In Obsidian sichern“ wie sendBackupToObsidian in popup.js); false, wo
+     * die Plattform keine Zwischenablage hat
+     */
+    fun copyToClipboard(text: String): Boolean = false
     fun openExternal(url: String)
     /** a computer: [v] in a window of its own (a middle click on it), this one left as it is; false where there is none */
     fun newWindow(v: app.tubehaus.engine.Video, queue: List<app.tubehaus.engine.Video>): Boolean = false
@@ -108,6 +131,8 @@ interface Platform {
     fun wallpaperColors(dark: Boolean): androidx.compose.material3.ColorScheme? = null
     /** the app's type face, Pretendard (built in, as on the web 1.0); null: the system's */
     val font: androidx.compose.ui.text.font.FontFamily? get() = null
+    /** SampleHaus: das eigene Zeichen als Bild (das App-Icon); null: das Haus wird gezeichnet (HouseMark) */
+    val logoBitmap: androidx.compose.ui.graphics.ImageBitmap? get() = null
     /**
      * Hands a video link to a downloader app (YTDLnis, Seal, ...): false when there is none
      * installed, or the platform has no such thing
