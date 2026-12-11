@@ -108,6 +108,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tubehaus.engine.InnerTube
+import app.tubehaus.sampling.ui.SamplesScreen
+import app.tubehaus.sampling.ui.SimilarScreen
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
@@ -517,6 +519,8 @@ internal fun Shell(app: AppState) {
                         is Screen.Artist -> ArtistScreen(app, cur.id, cur.name)
                         is Screen.SettingsPage -> SettingsPageScreen(app, cur.key)
                         Screen.Stats -> StatsScreen(app)
+                        Screen.Samples -> SamplesScreen(app)
+                        is Screen.Similar -> SimilarScreen(app, cur.videoId, cur.title)
                         Screen.Recommended -> HomeScreen(app)
                         Screen.Notifications -> NotificationsScreen(app)
                         Screen.Perks -> PerksScreen(app)

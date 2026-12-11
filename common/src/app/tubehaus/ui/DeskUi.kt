@@ -271,6 +271,7 @@ internal fun DeskGuide(app: AppState, cur: Screen, root: Screen?, main: List<Tab
         GuideItem(Sym.ThumbUp.outline, tr("Liked videos"), cur == Screen.Local("likes")) { app.go(Screen.Local("likes")) }
         GuideItem(Sym.Download.outline, tr("Downloads"), cur == Screen.Downloads) { app.go(Screen.Downloads) }
         GuideItem(Sym.BarChart.outline, tr("Watch time"), cur == Screen.Stats) { app.go(Screen.Stats) }
+        GuideItem(Sym.Lyrics.outline, tr("Samples"), cur == Screen.Samples) { app.go(Screen.Samples) }
         if (lib.subs.isNotEmpty()) {
             GuideLine()
             GuideHeading(tr("Subscriptions"), cur == Screen.ManageSubs) { app.go(Screen.ManageSubs) }

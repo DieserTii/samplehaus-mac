@@ -15,9 +15,13 @@ import kotlinx.coroutines.launch
 import app.tubehaus.engine.Sys
 import app.tubehaus.engine.Video
 import app.tubehaus.sampling.model.SamplingNote
+import app.tubehaus.sampling.store.SamplingSettings
 import app.tubehaus.sampling.sync.ObsidianExporter
 import app.tubehaus.ui.AppState
+import app.tubehaus.ui.Screen
 import app.tubehaus.ui.tr
+import okio.FileSystem
+import okio.Path.Companion.toPath
 
 /** der Song-Schluessel, unter dem die Notizen dieses Songs liegen: getSongKey() aus shared.js der Erweiterung */
 internal fun sampleSongKey(title: String): String = title.trim().lowercase()
@@ -42,12 +46,54 @@ internal fun formatStamp(sec: Double): String {
 }
 
 /**
+ * Raeumt den Videotitel fuer die Notiz auf: YouTube-Anhaenge wie "(Official Audio)", "[HD]" oder
+ * "(Remastered 2012)" fallen weg, ebenso der Kanalname am Ende ("Song - Kanal", "Song | Kanal";
+ * bei "Kuenstler - Topic"-Kanaelen ohne das " - Topic"). Jahre, (Live), (Mono) und andere
+ * inhaltliche Angaben bleiben stehen; bleibt nichts Brauchbares uebrig, der Originaltitel.
+ */
+internal fun cleanSongTitle(title: String, channel: String = ""): String {
+    var t = title.trim()
+    val ch = channel.trim().removeSuffix("- Topic").trim()
+    if (ch.length >= 3) {
+        val cut = Regex("""\s*[-–—|_]+\s*""" + Regex.escape(ch) + """\s*$""", RegexOption.IGNORE_CASE)
+        val rest = t.replace(cut, "").trim()
+        if (rest.length >= 4) t = rest
+    }
+    t = t.replace(Regex(
+        """\s*[\(\[\{]\s*(official\s+)?(music\s+)?(audio|video|visualizer|lyrics?(\s+video)?|mv|hd|hq|4k|remaster(ed)?(\s+\d{4})?|full\s+album(\s+\d{4})?|45\s*rpm)\s*[\)\]\}]""",
+        RegexOption.IGNORE_CASE), "")
+    t = t.replace(Regex("""\s*[\(\[\{]\s*[\)\]\}]"""), "")
+        .replace(Regex("""\s{2,}"""), " ")
+        .trim(' ', '-', '|', '–', '—', '_')
+    return t.ifBlank { title.trim() }
+}
+
+/**
+ * Cover fuer den Obsidian-Export: der aktuelle Videoframe als PNG, direkt in den Vault-Ordner auf
+ * der Festplatte geschrieben (obsidian:// kann keine Bilddaten, das Bild muss im Vault liegen),
+ * eingebettet als "![[Titel.png]]". Ein Bild pro Song (gleicher Name wird ueberschrieben), leer
+ * ohne Pfad-Einstellung, ohne laufendes Video oder wenn der Schreibvorgang scheitert.
+ */
+internal suspend fun coverEmbed(app: AppState, s: SamplingSettings, songTitle: String): String {
+    if (s.vaultPath.isBlank()) return ""
+    val tmp = app.platform.cacheDir / "screenshot.png"
+    if (!app.player.screenshot(tmp.toString())) return ""
+    return try {
+        val name = ObsidianExporter.safeFileName(songTitle) + ".png"
+        val target = s.vaultPath.toPath() / s.folder / name
+        target.parent?.let { FileSystem.SYSTEM.createDirectories(it) }
+        FileSystem.SYSTEM.copy(tmp, target)
+        "![[${name}]]"
+    } catch (_: Exception) { "" }
+}
+
+/**
  * Die Samples direkt unter dem Video (anstelle der Kommentare): oben das Erfassungsformular wie im
  * Popup der Erweiterung, dauerhaft sichtbar; darunter alle Notizen dieses Songs, die neueste oben.
  * Timestamp antippen springt im Video, Bearbeiten und Loeschen je Notiz.
  */
 @Composable
-fun SamplingPanel(app: AppState, videoId: String, title: String) {
+fun SamplingPanel(app: AppState, videoId: String, title: String, channel: String = "") {
     val scope = rememberCoroutineScope()
     val payload by app.sampling.store.data.collectAsState()
     val settings by app.sampling.settings.collectAsState()
@@ -57,6 +103,7 @@ fun SamplingPanel(app: AppState, videoId: String, title: String) {
     var settingsOpen by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<SamplingNote?>(null) }
     var confirmDelete by remember { mutableStateOf<SamplingNote?>(null) }
+    var wavOpen by remember { mutableStateOf(false) }
     // Batch-Export "Alle -> Obsidian": laeuft gerade? Ergebnis als Kurzmeldung
     var obsidianBatch by remember { mutableStateOf("") }
     var obsidianBusy by remember { mutableStateOf(false) }
@@ -98,6 +145,10 @@ fun SamplingPanel(app: AppState, videoId: String, title: String) {
                 }
             }) { Text("Alle → Obsidian") }
             if (obsidianBatch.isNotEmpty()) Text(obsidianBatch, style = MaterialTheme.typography.labelSmall)
+            // ähnliche Musik: Radio + Graben aus den Tags, nur über YouTube
+            TextButton(onClick = { app.go(Screen.Similar(videoId, title)) }) { Text(tr("Similar music")) }
+            // Ausschnitt als WAV speichern (Desktop: mpv dekodiert ihn)
+            if (app.platform.canExportWav) TextButton(onClick = { wavOpen = true }) { Text("WAV") }
             TextButton(onClick = { settingsOpen = true }) { Text(tr("Settings")) }
         }
         // das Erfassungsformular wie im Popup der Erweiterung: dauerhaft sichtbar, kein Aufklappen
@@ -115,6 +166,7 @@ fun SamplingPanel(app: AppState, videoId: String, title: String) {
         SamplingNoteForm(
             videoId = videoId,
             title = title,
+            channel = channel,
             positionMs = { app.player.state.value.positionMs },
             speed = { app.player.state.value.speed },
             topTags = app.sampling.store.topTags(100),
@@ -123,11 +175,13 @@ fun SamplingPanel(app: AppState, videoId: String, title: String) {
             onObsidian = if (settings.vault.isNotBlank()) { n ->
                 scope.launch {
                     saveNote(app, n)
+                    // Cover-Screenshot des aktuellen Frames, wenn der Vault-Pfad gesetzt ist
+                    val shot = coverEmbed(app, settings, n.title)
                     // wie im Plugin: frisch gespeicherte Notizen bekommen das heutige Datum ins Markdown
                     val ok = ObsidianExporter(
                         app.platform::openExternal, settings.vault, settings.folder,
                         settings.template.ifBlank { ObsidianExporter.DEFAULT_TEMPLATE },
-                    ).export(n, Sys.deDate(app.sampling.nowMs()), dopenessText(app.sampling.store.rating(songKey)))
+                    ).export(n, Sys.deDate(app.sampling.nowMs()), dopenessText(app.sampling.store.rating(songKey)), shot)
                     if (ok) app.sampling.store.upsert(n.copy(inObsidian = true, updatedAt = app.sampling.nowMs()))
                 }
             } else null,
@@ -148,13 +202,15 @@ fun SamplingPanel(app: AppState, videoId: String, title: String) {
                 canObsidian = settings.vault.isNotBlank(),
                 onSeek = { sec -> app.player.seekTo((sec * 1000).toLong()) },
                 onObsidian = {
-                    // wie im Plugin beim erneuten Senden: Datum der Notiz, nicht das heutige
-                    val ok = ObsidianExporter(
-                        app.platform::openExternal, settings.vault, settings.folder,
-                        settings.template.ifBlank { ObsidianExporter.DEFAULT_TEMPLATE },
-                    ).export(n, n.dateTime.ifBlank { Sys.deDate(app.sampling.nowMs()) }, dopenessText(app.sampling.store.rating(n.songKey)))
-                    if (ok) scope.launch {
-                        app.sampling.store.upsert(n.copy(inObsidian = true, updatedAt = app.sampling.nowMs()))
+                    scope.launch {
+                        // Cover-Screenshot des aktuellen Frames, wenn der Vault-Pfad gesetzt ist
+                        val shot = coverEmbed(app, settings, n.title)
+                        // wie im Plugin beim erneuten Senden: Datum der Notiz, nicht das heutige
+                        val ok = ObsidianExporter(
+                            app.platform::openExternal, settings.vault, settings.folder,
+                            settings.template.ifBlank { ObsidianExporter.DEFAULT_TEMPLATE },
+                        ).export(n, n.dateTime.ifBlank { Sys.deDate(app.sampling.nowMs()) }, dopenessText(app.sampling.store.rating(n.songKey)), shot)
+                        if (ok) app.sampling.store.upsert(n.copy(inObsidian = true, updatedAt = app.sampling.nowMs()))
                     }
                 },
                 onEdit = { edit = n },
@@ -198,6 +254,7 @@ fun SamplingPanel(app: AppState, videoId: String, title: String) {
         )
     }
     if (settingsOpen) SamplingSettingsSheet(app, onDismiss = { settingsOpen = false })
+    if (wavOpen) WavExportDialog(app, title, channel, { app.player.state.value.positionMs }) { wavOpen = false }
 }
 
 /**

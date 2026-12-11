@@ -38,6 +38,8 @@ fun SamplingSettingsSheet(app: AppState, onDismiss: () -> Unit) {
     val current by app.sampling.settings.collectAsState()
     var vault by remember { mutableStateOf(current.vault) }
     var folder by remember { mutableStateOf(current.folder) }
+    var vaultPath by remember { mutableStateOf(current.vaultPath) }
+    var wavPath by remember { mutableStateOf(current.wavPath) }
     var template by remember { mutableStateOf(current.template) }
     var serverUrl by remember { mutableStateOf(current.serverUrl) }
     var token by remember { mutableStateOf(current.token) }
@@ -59,8 +61,12 @@ fun SamplingSettingsSheet(app: AppState, onDismiss: () -> Unit) {
                 supportingText = { Text("Der Name deines Vaults, wie im Browser-Plugin.") })
             OutlinedTextField(folder, { folder = it }, label = { Text("Zielordner") }, singleLine = true,
                 supportingText = { Text("Standard: Sampling-Inbox") })
+            OutlinedTextField(vaultPath, { vaultPath = it }, label = { Text("Vault-Pfad auf der Festplatte") }, singleLine = true,
+                supportingText = { Text("Für Cover-Screenshots im Export: absoluter Pfad des Vault-Ordners, z. B. C:\\Users\\du\\Documents\\MeinVault. Leer = Notizen ohne Bild.") })
+            OutlinedTextField(wavPath, { wavPath = it }, label = { Text("WAV-Ordner") }, singleLine = true,
+                supportingText = { Text("Wohin der WAV-Export speichert. Leer = Musik\\SampleHaus.") })
             OutlinedTextField(template, { template = it }, label = { Text("Notizvorlage") }, minLines = 3,
-                supportingText = { Text("Leer = Standardvorlage. Platzhalter: {title} {artist} {artistlink} {timestamp} {bpm} {key} {speed} {source} {related} {tags} {notes} {url} {whosampled} {date} {dataview}") })
+                supportingText = { Text("Leer = Standardvorlage. Platzhalter: {title} {artist} {artistlink} {timestamp} {bpm} {key} {speed} {source} {related} {tags} {notes} {url} {whosampled} {date} {dataview} {screenshot}") })
             HorizontalDivider()
             // Tonart-Schreibweise wie im Popup der Erweiterung
             Text("Tonart-Schreibweise", style = MaterialTheme.typography.labelLarge)
@@ -84,6 +90,8 @@ fun SamplingSettingsSheet(app: AppState, onDismiss: () -> Unit) {
                 Button(onClick = {
                     app.sampling.saveSettings(SamplingSettings(
                         vault = vault.trim(), folder = folder.trim().ifBlank { "Sampling-Inbox" },
+                        vaultPath = vaultPath.trim(),
+                        wavPath = wavPath.trim(),
                         template = template, serverUrl = serverUrl.trim().trimEnd('/'), token = token.trim(),
                         keyFormat = keyFormat, bpmRange = bpmRange,
                     ))

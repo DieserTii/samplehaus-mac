@@ -66,6 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tubehaus.engine.Sys
+import app.tubehaus.sampling.ui.SamplesScreen
+import app.tubehaus.sampling.ui.SimilarScreen
 import kotlinx.coroutines.delay
 
 /*
@@ -220,6 +222,8 @@ fun TvApp(app: AppState) {
                         is Screen.Artist -> TvPage(null) { ArtistScreen(app, cur.id, cur.name) }
                         is Screen.SettingsPage -> TvPage(catTitleOf(cur.key)) { SettingsPageScreen(app, cur.key) }
                         Screen.Stats -> TvPage(tr("Watch time")) { StatsScreen(app) }
+                        Screen.Samples -> TvPage(tr("Samples")) { SamplesScreen(app) }
+                        is Screen.Similar -> TvPage(tr("Similar music")) { SimilarScreen(app, cur.videoId, cur.title) }
                         Screen.Recommended -> TvPage(tr("Recommended for you")) { TvRecommended(app) }
                     }
                 }

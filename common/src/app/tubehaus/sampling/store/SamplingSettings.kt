@@ -9,6 +9,10 @@ data class SamplingSettings(
     val vault: String = "",
     /** der Zielordner im Vault, wie "Sampling-Inbox" im Plugin */
     val folder: String = "Sampling-Inbox",
+    /** der Vault-Ordner auf der Festplatte (absoluter Pfad), damit der Export das Cover als PNG hineinschreiben kann; leer = ohne Cover */
+    val vaultPath: String = "",
+    /** Ordner für den WAV-Export (absoluter Pfad); leer = Plattform-Standard (Desktop: Musik\SampleHaus) */
+    val wavPath: String = "",
     /** eigene Notizvorlage mit {title} {artist} {timestamp} {bpm} {key} {speed} {source} {tags} {notes} {url} {whosampled} {date}; leer = Standard */
     val template: String = "",
     /** Basisadresse der eigenen TubeHaus-Instanz fuer den Sync, z. B. https://tube.example.de */

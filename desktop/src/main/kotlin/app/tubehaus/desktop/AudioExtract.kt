@@ -94,6 +94,72 @@ object AudioExtract {
         return null
     }
 
+    /**
+     * SampleHaus: WAV-Export - derselbe Dekodierlauf wie in extract(), aber die Datei von mpv
+     * wird nicht gelesen und auf Mono gemischt, sondern bleibt unverändert liegen (Original-
+     * Sample-Rate, Stereo, 16-Bit-PCM). true = [dest] geschrieben.
+     */
+    suspend fun extractWav(lib: LibMpv?, url: String?, positionMs: Long, seconds: Int, dest: File,
+                          onProgress: (Int) -> Unit): Boolean {
+        lastError = ""
+        if (lib == null) return failB("mpv is missing")
+        if (url == null) return failB("no audio stream of the open video")
+        return withContext(Dispatchers.IO) {
+            val startSec = positionMs / 1000.0
+            dest.parentFile?.mkdirs()
+            val ctx = lib.mpv_create() ?: return@withContext failB("mpv wouldn't start")
+            try {
+                fun opt(n: String, v: String) { lib.mpv_set_option_string(ctx, n, v) }
+                opt("ao", "pcm")
+                opt("o", dest.absolutePath)
+                opt("terminal", "no")
+                opt("really-quiet", "yes")
+                opt("video", "no")
+                opt("ytdl", "no")
+                opt("untimed", "yes")
+                opt("audio-client-name", "SampleHaus")
+                if (startSec > 0) opt("start", "+%.2f".format(Locale.ROOT, startSec))
+                opt("end", "%.2f".format(Locale.ROOT, startSec + seconds))
+                Net.serverAuth(url)?.let { opt("http-header-fields", "Authorization: $it") }
+                if (lib.mpv_initialize(ctx) < 0) return@withContext failB("mpv wouldn't start")
+                lib.mpv_command(ctx, arrayOf("loadfile", url, "replace", null))
+                AppLog.log("audio", "WAV-Export: ${seconds}s ab ${"%.1f".format(Locale.ROOT, startSec)}s nach ${dest.name}")
+                val loadDeadline = System.currentTimeMillis() + 15_000
+                while (str(lib, ctx, "path") == null && str(lib, ctx, "eof-reached") != "yes") {
+                    ensureActive()
+                    if (System.currentTimeMillis() > loadDeadline) return@withContext failB("the audio didn't load")
+                    Thread.sleep(100)
+                }
+                val deadline = System.currentTimeMillis() + 30_000 + seconds * 3_000L
+                var reported = -1
+                while (true) {
+                    ensureActive()
+                    if (str(lib, ctx, "eof-reached") == "yes" || str(lib, ctx, "idle-active") == "yes") break
+                    if (System.currentTimeMillis() > deadline) return@withContext failB("the audio took too long to read")
+                    val pos = str(lib, ctx, "time-pos")?.toDoubleOrNull()
+                    if (pos != null) {
+                        val loaded = (pos - startSec).toInt().coerceIn(0, seconds)
+                        if (loaded != reported) { reported = loaded; onProgress(loaded) }
+                    }
+                    Thread.sleep(100)
+                }
+                // mpv schreibt die echten Laengen im WAV-Kopf erst beim Ende der Datei
+                Thread.sleep(250)
+                if (!dest.exists() || dest.length() < 44) return@withContext failB("the audio didn't decode")
+                AppLog.log("audio", "WAV geschrieben: ${dest.length() / 1024} KB")
+                true
+            } finally {
+                lib.mpv_terminate_destroy(ctx)
+            }
+        }
+    }
+
+    private fun failB(msg: String): Boolean {
+        lastError = msg
+        AppLog.log("audio", "gescheitert: $msg")
+        return false
+    }
+
     private fun str(lib: LibMpv, ctx: Pointer, name: String): String? {
         val r = lib.mpv_get_property_string(ctx, name) ?: return null
         return try { r.getString(0, "UTF-8") } finally { lib.mpv_free(r) }

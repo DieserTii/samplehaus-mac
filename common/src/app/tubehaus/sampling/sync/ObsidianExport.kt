@@ -23,14 +23,17 @@ class ObsidianExporter(
      * Das Markdown der Notiz, wie renderTemplate()+templateValues() in popup.js: Zeilen, in denen
      * alle bekannten Platzhalter leer sind, entfallen komplett; unbekannte bleiben stehen.
      * [dopeness] = die Sterne des Songs ("★★★★☆ 4/5"), leer ohne Bewertung.
+     * [screenshot] = die Cover-Einbettung ("![[Titel.png]]"), leer ohne Bild.
      */
-    fun render(note: SamplingNote, dateLabel: String, dopeness: String = ""): String {
-        val values = placeholders(note, dateLabel) + ("dopeness" to dopeness)
-        return template.split("\n").mapNotNull { line ->
+    fun render(note: SamplingNote, dateLabel: String, dopeness: String = "", screenshot: String = ""): String {
+        val values = placeholders(note, dateLabel) + ("dopeness" to dopeness) + ("screenshot" to screenshot)
+        val md = template.split("\n").mapNotNull { line ->
             val known = PLACEHOLDER.findAll(line).map { it.groupValues[1] }.filter { it in values }.toList()
             if (known.isNotEmpty() && known.all { values[it].orEmpty().isBlank() }) null
             else PLACEHOLDER.replace(line) { m -> values[m.groupValues[1]] ?: m.value }
         }.joinToString("\n")
+        // eigene Vorlage ohne {screenshot}: die Cover-Einbettung anhaengen, damit das Bild nicht fehlt
+        return if (screenshot.isNotBlank() && !md.contains(screenshot)) md + "\n" + screenshot else md
     }
 
     /** die Werte der Platzhalter, wie templateValues() in popup.js */
@@ -65,9 +68,9 @@ class ObsidianExporter(
     }
 
     /** die obsidian://-URI wie buildObsidianUri() in popup.js (wirft bei zu langen Notizen) */
-    fun uriFor(note: SamplingNote, dateLabel: String, dopeness: String = ""): String {
+    fun uriFor(note: SamplingNote, dateLabel: String, dopeness: String = "", screenshot: String = ""): String {
         val fileName = safeFileName(note.title)
-        val markdown = "\n" + render(note, dateLabel, dopeness) + "\n---\n"
+        val markdown = "\n" + render(note, dateLabel, dopeness, screenshot) + "\n---\n"
         val params = mutableListOf<String>()
         if (vault.isNotBlank()) params.add("vault=" + ObsidianExporter.percentEncode(vault))
         params.add("filepath=" + ObsidianExporter.percentEncode("$folder/$fileName.md"))
@@ -80,8 +83,8 @@ class ObsidianExporter(
     }
 
     /** oeffnet Obsidian mit der Notiz, wie chrome.tabs.create im Plugin; false = Notiz zu lang */
-    fun export(note: SamplingNote, dateLabel: String, dopeness: String = ""): Boolean = try {
-        open(uriFor(note, dateLabel, dopeness)); true
+    fun export(note: SamplingNote, dateLabel: String, dopeness: String = "", screenshot: String = ""): Boolean = try {
+        open(uriFor(note, dateLabel, dopeness, screenshot)); true
     } catch (_: ObsidianUriTooLongException) {
         false
     }
@@ -94,13 +97,6 @@ class ObsidianExporter(
 
     /** entfernt Link-gefährliche Zeichen, wie cleanLinkText() in shared.js */
     private fun cleanLinkText(text: String): String = text.replace(Regex("""[\[\]|#^]"""), "").trim()
-
-    /** Dateiname wie safeFileName() in shared.js: ohne verbotene Zeichen, max. 100, ohne Rand-Punkte */
-    fun safeFileName(text: String, fallback: String = "Unbenannt"): String =
-        text.replace(Regex("""[/\\?%*:|"<>#\^\[\]]"""), "-")
-            .take(100)
-            .trim { it == '.' || it.isWhitespace() }
-            .ifBlank { fallback }
 
     /** Wikilink auf den Kuenstler, wie artistWikilink() in shared.js (Wikilinks sind Plugin-Standard) */
     private fun artistWikilink(artist: String): String {
@@ -126,6 +122,13 @@ class ObsidianExporter(
 
         private val PLACEHOLDER = Regex("""\{(\w+)\}""")
 
+        /** Dateiname wie safeFileName() in shared.js: ohne verbotene Zeichen, max. 100, ohne Rand-Punkte */
+        fun safeFileName(text: String, fallback: String = "Unbenannt"): String =
+            text.replace(Regex("""[/\\?%*:|"<>\#\^\[\]]"""), "-")
+                .take(100)
+                .trim { it == '.' || it.isWhitespace() }
+                .ifBlank { fallback }
+
         /** die Standardvorlage, Zeile fuer Zeile wie DEFAULT_TEMPLATE in shared.js */
         val DEFAULT_TEMPLATE = listOf(
             "- **Timestamp:** {timestamp}",
@@ -141,6 +144,7 @@ class ObsidianExporter(
             "- **Tags:** {tags}",
             "- **Link:** [Anhören]({url})",
             "- **Datum:** {date}",
+            "{screenshot}",
         ).joinToString("\n")
 
         /** die Quellen wie SOURCES in shared.js */

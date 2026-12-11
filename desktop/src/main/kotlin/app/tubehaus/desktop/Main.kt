@@ -169,6 +169,12 @@ class DesktopPlatform : Platform {
     /** SampleHaus: der Grund, warum das letzte extractAudio null geliefert hat (AudioExtract) */
     override val lastExtractError: String get() = AudioExtract.lastError
 
+    /** SampleHaus: WAV-Export eines Ausschnitts des laufenden Videos (mpv dekodiert ihn in die Datei) */
+    override val canExportWav: Boolean get() = true
+    override val wavDir: String get() = File(home, "Music${File.separator}SampleHaus").path
+    override suspend fun exportWav(startMs: Long, seconds: Int, destPath: String, onProgress: (Int) -> Unit): Boolean =
+        AudioExtract.extractWav(mpv.libmpv, mpv.audioSourceUrl(), startMs, seconds, File(destPath), onProgress)
+
     override fun openExternal(url: String) {
         // Linux: through xdg-open, only http(s) links (see LinuxOpen); Desktop if xdg-open can't open it
         if (!isMac && !isWindows) {
@@ -183,7 +189,19 @@ class DesktopPlatform : Platform {
         // browser instead of the system's protocol handler, so obsidian:// only opened an empty browser
         // window. On Windows everything that is not a web address goes straight to the shell instead.
         if (isWindows && !url.startsWith("http:") && !url.startsWith("https:")) return shellExecute(url)
+        // SampleHaus: auf dem Mac dasselbe ohne JNA: `open` reicht eigene Protokoll-URIs (obsidian://,
+        // samplehaus://) direkt an den registrierten Handler weiter, der Browser bleibt zu
+        if (isMac && !url.startsWith("http:") && !url.startsWith("https:")) return openUri(url)
         runCatching { Desktop.getDesktop().browse(URI(url)) }
+    }
+
+    /** macOS: opens an address with the handler the system registered for it (obsidian://), like
+     *  shellExecute on Windows; `open` returns at once, after handing the URI to LaunchServices */
+    private fun openUri(uri: String) {
+        runCatching {
+            val code = ProcessBuilder("/usr/bin/open", uri).start().waitFor()
+            if (code != 0) AppLog.log("shell", "open fehlgeschlagen, Code $code")
+        }
     }
 
     /** opens an address with the handler Windows has registered for it (obsidian://, tubehaus://), any

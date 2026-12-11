@@ -83,7 +83,7 @@ compose.desktop {
             // macOS: libmpv comes inside the app (resources/macos, filled by CI from Homebrew), else Homebrew's or
             // MacPorts' mpv; the app isn't signed or notarized (right-click → Open the first time)
             macOS {
-                bundleID = "io.github.biolend83.tubehaus"
+                bundleID = "io.github.biolend83.samplehaus"
                 appCategory = "public.app-category.video"
                 // macOS wants the first number above 0: 0.3.3 becomes 1.3.3 inside the bundle only (files keep 0.3.3)
                 packageVersion = "1." + appVersion.substringAfter('.')

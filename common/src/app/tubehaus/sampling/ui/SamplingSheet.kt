@@ -34,6 +34,8 @@ import kotlinx.coroutines.withContext
 fun SamplingNoteForm(
     videoId: String,
     title: String,
+    /** Kanalname des Videos: fuer cleanSongTitle, damit er nicht im Notiztitel landet */
+    channel: String = "",
     positionMs: () -> Long,
     speed: () -> Float,
     topTags: List<String>,
@@ -73,7 +75,7 @@ fun SamplingNoteForm(
         val now = nowMillis()
         return SamplingNote(
             id = newId(now), createdAt = now, updatedAt = now,
-            title = title,
+            title = cleanSongTitle(title, channel),
             timestamp = ts.trim().ifBlank { formatStamp(positionMs() / 1000.0) },
             bpm = bpm.trim(), musicKey = musicKey.trim(),
             speed = speedText.trim().ifBlank { formatSpeed(speed()) },
@@ -94,6 +96,9 @@ fun SamplingNoteForm(
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // der bereinigte Titel, unter dem die Notiz gespeichert wird: Kanalname und YouTube-Anhaenge sind weg
+        Text(tr("Song") + ": " + cleanSongTitle(title, channel), fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Timestamp mit "Jetzt"-Knopf und Speed, wie im Popup nebeneinander
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(ts, { ts = it; status = "" }, label = { Text(tr("Timestamp")) }, singleLine = true,

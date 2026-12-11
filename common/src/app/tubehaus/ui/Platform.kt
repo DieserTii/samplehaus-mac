@@ -79,6 +79,19 @@ interface Platform {
      */
     val lastExtractError: String get() = ""
 
+    /** SampleHaus: das Gerät kann Ausschnitte des laufenden Videos als WAV-Datei speichern (Desktop: mpv) */
+    val canExportWav: Boolean get() = false
+
+    /** SampleHaus: Standard-Ordner für den WAV-Export (absoluter Pfad); leer, wo es keinen gibt */
+    val wavDir: String get() = ""
+
+    /**
+     * SampleHaus: [seconds] Sekunden ab [startMs] des laufenden Videos als WAV nach [destPath]
+     * dekodieren (Original-Sample-Rate, Stereo); [onProgress] meldet die schon geschriebenen
+     * Sekunden; false, wo die Plattform es nicht hergibt oder wenn es scheitert (lastExtractError).
+     */
+    suspend fun exportWav(startMs: Long, seconds: Int, destPath: String, onProgress: (Int) -> Unit): Boolean = false
+
     /** a share sheet where there is one; false when the link was copied to the clipboard instead */
     fun share(title: String, url: String): Boolean
     /**

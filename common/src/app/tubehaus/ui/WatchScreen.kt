@@ -726,5 +726,5 @@ internal fun LazyListScope.under(app: AppState, v: Video, flush: Boolean = false
         }
     }
     // SampleHaus: die Samples zu diesem Video - Notizen, Marker, Bearbeiten und Loeschen, direkt unter dem Video
-    item { SamplingPanel(app, v.id, v.title) }
+    item { SamplingPanel(app, v.id, v.title, v.author) }
 }
