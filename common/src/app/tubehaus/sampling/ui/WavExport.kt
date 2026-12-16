@@ -39,8 +39,9 @@ import kotlinx.coroutines.launch
 /**
  * WAV-Export: einstellbarer Ausschnitt des laufenden Videos als WAV-Datei (Desktop dekodiert ihn
  * per mpv in Original-Sample-Rate und Stereo, wie es MPC und SP-404 erwarten). Start ist die
- * aktuelle Abspielposition (frei eingenbar), die Länge in Sekunden; gespeichert wird in den
- * WAV-Ordner aus den Sample-Einstellungen, standardmäßig Musik\SampleHaus.
+ * aktuelle Abspielposition (frei eingenbar), die Länge in Sekunden — oder „Komplett" für die
+ * ganze Audio-Datei des Videos; gespeichert wird in den WAV-Ordner aus den
+ * Sample-Einstellungen, standardmäßig Musik\SampleHaus.
  */
 @Composable
 fun WavExportDialog(app: AppState, title: String, channel: String, positionMs: () -> Long, onDismiss: () -> Unit) {
@@ -50,6 +51,9 @@ fun WavExportDialog(app: AppState, title: String, channel: String, positionMs: (
     val settings by app.sampling.settings.collectAsState()
     var start by remember { mutableStateOf(formatStamp(positionMs() / 1000.0)) }
     var seconds by remember { mutableStateOf("30") }
+    // Komplett-Option: statt eines Ausschnitts die ganze Audio-Datei des Videos exportieren
+    var full by remember { mutableStateOf(false) }
+    val durationMs = app.player.state.value.durationMs
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf("") }
@@ -61,31 +65,36 @@ fun WavExportDialog(app: AppState, title: String, channel: String, positionMs: (
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(start, { start = it; error = "" }, label = { Text("Start (mm:ss)") },
-                    singleLine = true, enabled = !busy, modifier = Modifier.weight(1f))
+                    singleLine = true, enabled = !busy && !full, modifier = Modifier.weight(1f))
                 OutlinedTextField(seconds, { seconds = it; error = "" }, label = { Text("Länge (s)") },
-                    singleLine = true, enabled = !busy, modifier = Modifier.weight(0.6f))
+                    singleLine = true, enabled = !busy && !full, modifier = Modifier.weight(0.6f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (s in listOf(5, 10, 15, 30, 60)) {
-                    FilterChip(selected = seconds == s.toString(), onClick = { seconds = s.toString() },
+                    FilterChip(selected = !full && seconds == s.toString(), onClick = { full = false; seconds = s.toString() },
                         enabled = !busy, label = { Text("$s s") })
                 }
+                FilterChip(selected = full, onClick = { full = !full },
+                    enabled = !busy && durationMs > 0,
+                    label = { Text("Komplett" + if (durationMs > 0) " (" + formatStamp(durationMs / 1000.0) + ")" else "") })
             }
             val dir = settings.wavPath.ifBlank { app.platform.wavDir }.trimEnd('/', '\\')
             if (dir.isNotBlank()) Text("Ordner: $dir", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.padding(top = 4.dp))
-                Text("$progress von ${seconds.toIntOrNull() ?: 0} s gelesen", fontSize = 12.sp,
+                Text("$progress von ${if (full) (durationMs / 1000).toInt() else (seconds.toIntOrNull() ?: 0)} s gelesen", fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (error.isNotEmpty()) Text(error, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
                 TextButton(onClick = onDismiss, enabled = !busy) { Text(tr("Cancel")) }
                 Button(enabled = !busy, onClick = {
-                    val sec = seconds.trim().toIntOrNull()?.coerceIn(1, 600) ?: 30
-                    val startSec = parseTimestamp(start) ?: (positionMs() / 1000.0)
+                    // Komplett: die ganze Datei ab 0 (Dauer aus dem Player); Ausschnitt: Start + Länge
+                    val sec = if (full) ((durationMs / 1000).coerceAtLeast(1)).toInt()
+                              else seconds.trim().toIntOrNull()?.coerceIn(1, 600) ?: 30
+                    val startSec = if (full) 0.0 else parseTimestamp(start) ?: (positionMs() / 1000.0)
                     val name = ObsidianExporter.safeFileName(cleanSongTitle(title, channel)) +
-                        " " + formatStamp(startSec).replace(":", ".") + ".wav"
+                        (if (full) "" else " " + formatStamp(startSec).replace(":", ".")) + ".wav"
                     val dest = "$dir/$name"
                     busy = true; error = ""; progress = 0
                     scope.launch {
