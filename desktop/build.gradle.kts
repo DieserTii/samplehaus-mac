@@ -77,7 +77,7 @@ compose.desktop {
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
-                upgradeUuid = "0bf4ba4f-4836-4343-9da5-f3ba2e51e23b"
+                upgradeUuid = "200f0168-3dea-41dc-8d9a-9cb5058213df"
                 iconFile.set(project.layout.projectDirectory.file("icon.ico"))
             }
             // macOS: libmpv comes inside the app (resources/macos, filled by CI from Homebrew), else Homebrew's or
@@ -85,8 +85,7 @@ compose.desktop {
             macOS {
                 bundleID = "io.github.biolend83.samplehaus"
                 appCategory = "public.app-category.video"
-                // macOS wants the first number above 0: 0.3.3 becomes 1.3.3 inside the bundle only (files keep 0.3.3)
-                packageVersion = "1." + appVersion.substringAfter('.')
+                packageVersion = appVersion
                 project.layout.projectDirectory.file("icon.icns").asFile.takeIf { it.exists() }?.let { iconFile.set(it) }
             }
             // Linux uses the system's libmpv, else the app downloads it once from the release (MpvDownload.kt)
