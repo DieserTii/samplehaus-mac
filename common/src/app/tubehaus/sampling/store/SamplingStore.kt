@@ -30,6 +30,15 @@ class SamplingStore(private val persist: suspend (SyncPayload) -> Unit) {
             .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .take(limit).map { it.key }
 
+    /** alle je benutzten Tags mit der Zahl ihrer Notizen, haeufigste zuerst (fuer den Tag-Picker) */
+    fun allTags(): List<Pair<String, Int>> =
+        _data.value.history.values.asSequence().flatten()
+            .flatMap { n -> n.tags.split(',', ' ') }
+            .map { it.trim() }.filter { it.isNotEmpty() }
+            .groupingBy { it.lowercase() }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key to it.value }
+
     /** die Dopeness-Bewertung des Songs (0 = noch keine) */
     fun rating(songKey: String): Int = _data.value.ratings[songKey]?.stars ?: 0
 

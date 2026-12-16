@@ -39,6 +39,8 @@ fun SamplingNoteForm(
     positionMs: () -> Long,
     speed: () -> Float,
     topTags: List<String>,
+    /** alle je benutzten Tags mit Zähler (Store.allTags) für den Tag-Picker */
+    allTags: List<Pair<String, Int>> = emptyList(),
     nowMillis: () -> Long,
     onSave: (SamplingNote) -> Unit,
     /** gesetzt, wenn ein Vault konfiguriert ist: speichert und oeffnet die Notiz in Obsidian */
@@ -183,13 +185,15 @@ fun SamplingNoteForm(
             }, modifier = Modifier.fillMaxWidth()) { Text(if (analyzing) (if (countdown > 0) "🎯 $countdown…" else "Erkenne…") else "🎯 BPM & Tonart erkennen") }
         }
         // Tags mit Vorschlaegen: beim Tippen live gefiltert (wie pickChips im Popup), ein Tipp
-        // uebernimmt den Tag an Ort und Stelle; fertige Tags oder leer = die haeufigsten zuerst
+        // uebernimmt den Tag an Ort und Stelle; fertige Tags oder leer = die haeufigsten zuerst;
+        // dahinter der Picker mit ALLEN je benutzten Tags (durchsuchbar, mit Zaehler)
         val typedTokens = tags.split(' ', ',').map { it.trim() }.filter { it.isNotEmpty() }
         val currentToken = typedTokens.lastOrNull()?.lowercase() ?: ""
         val filtering = currentToken.isNotEmpty() && topTags.none { it.equals(currentToken, true) }
         val suggestions =
             (if (filtering) topTags.filter { it.lowercase().contains(currentToken) } else topTags).take(10)
-        if (suggestions.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        var tagPickerOpen by remember { mutableStateOf(false) }
+        if (suggestions.isNotEmpty() || allTags.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(suggestions) { tag ->
                 FilterChip(
                     selected = typedTokens.any { it.equals(tag, true) },
@@ -208,7 +212,25 @@ fun SamplingNoteForm(
                     label = { Text(tag) },
                 )
             }
+            if (allTags.isNotEmpty()) item {
+                FilterChip(
+                    selected = false,
+                    onClick = { tagPickerOpen = true },
+                    label = { Text("Alle Tags (${allTags.size})") },
+                )
+            }
         }
+        if (tagPickerOpen) TagPickerDialog(
+            all = allTags,
+            initial = typedTokens,
+            onApply = { list ->
+                val joined = list.joinToString(" ") + " "
+                tagsValue = TextFieldValue(joined, TextRange(joined.length))
+                status = ""
+                tagPickerOpen = false
+            },
+            onDismiss = { tagPickerOpen = false },
+        )
         // die Raute vor jedem Tag entsteht von selbst, nichts muss mehr getippt werden
         OutlinedTextField(tagsValue, { v ->
             val transformed = autoHash(v.text)

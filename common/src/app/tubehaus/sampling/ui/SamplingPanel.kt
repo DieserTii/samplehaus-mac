@@ -170,6 +170,7 @@ fun SamplingPanel(app: AppState, videoId: String, title: String, channel: String
             positionMs = { app.player.state.value.positionMs },
             speed = { app.player.state.value.speed },
             topTags = app.sampling.store.topTags(100),
+            allTags = app.sampling.store.allTags(),
             nowMillis = { app.sampling.nowMs() },
             onSave = { n -> scope.launch { saveNote(app, n) } },
             onObsidian = if (settings.vault.isNotBlank()) { n ->
@@ -226,6 +227,7 @@ fun SamplingPanel(app: AppState, videoId: String, title: String, channel: String
         EditNoteDialog(
             n = n,
             topTags = app.sampling.store.topTags(),
+            allTags = app.sampling.store.allTags(),
             nowMillis = { app.sampling.nowMs() },
             onSave = { changed ->
                 scope.launch {
@@ -308,6 +310,7 @@ private fun NoteRow(
 private fun EditNoteDialog(
     n: SamplingNote,
     topTags: List<String>,
+    allTags: List<Pair<String, Int>> = emptyList(),
     nowMillis: () -> Long,
     onSave: (SamplingNote) -> Unit,
     onCancel: () -> Unit,
@@ -336,6 +339,22 @@ private fun EditNoteDialog(
                             label = { Text(tag) },
                         )
                     }
+                }
+                // alle je benutzten Tags: der Picker zeigt sie mit Zaehler, durchsuchbar
+                if (allTags.isNotEmpty()) {
+                    var tagPickerOpen by remember { mutableStateOf(false) }
+                    TextButton(onClick = { tagPickerOpen = true }) { Text("Alle Tags (${allTags.size})") }
+                    if (tagPickerOpen) TagPickerDialog(
+                        all = allTags,
+                        initial = selected.toList(),
+                        onApply = { list ->
+                            selected.clear()
+                            selected.addAll(list)
+                            tags = list.joinToString(" ")
+                            tagPickerOpen = false
+                        },
+                        onDismiss = { tagPickerOpen = false },
+                    )
                 }
                 OutlinedTextField(tags, {
                     tags = autoHash(it)
