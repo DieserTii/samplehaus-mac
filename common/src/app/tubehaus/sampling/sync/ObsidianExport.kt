@@ -1,6 +1,9 @@
 package app.tubehaus.sampling.sync
 
 import app.tubehaus.sampling.model.SamplingNote
+import okio.FileSystem
+import okio.Path
+import okio.Path.Companion.toPath
 
 /** wie buildObsidianUri in popup.js: die Notiz ist zu lang fuer den obsidian://-Link */
 class ObsidianUriTooLongException : Exception("URI_TOO_LONG")
@@ -86,6 +89,31 @@ class ObsidianExporter(
     fun export(note: SamplingNote, dateLabel: String, dopeness: String = "", screenshot: String = ""): Boolean = try {
         open(uriFor(note, dateLabel, dopeness, screenshot)); true
     } catch (_: ObsidianUriTooLongException) {
+        false
+    }
+
+    /**
+     * Batch ohne Deeplinks: schreibt die Notiz direkt in den Vault-Ordner auf der Festplatte
+     * ([vaultRoot] = settings.vaultPath), im selben Ordner, Dateinamen und Block-Aufbau wie der
+     * obsidian://-Export mit mode=append - Obsidian nimmt die Datei beim naechsten Oeffnen
+     * einfach auf. Serien von Deeplinks gehen dagegen leicht verloren (Obsidian verwirft
+     * Links, die zu schnell hintereinander kommen); beim direkten Schreiben kann das nicht
+     * passieren. false = der Ordner ist nicht erreichbar oder schreibbar.
+     */
+    fun exportToVaultDir(note: SamplingNote, dateLabel: String, dopeness: String = "", screenshot: String = "",
+                        vaultRoot: Path): Boolean = try {
+        val fileName = safeFileName(note.title)
+        val markdown = render(note, dateLabel, dopeness, screenshot) + "\n---\n"
+        val dir = vaultRoot / folder
+        val target = dir / "$fileName.md"
+        val fs = FileSystem.SYSTEM
+        fs.createDirectories(dir)
+        val existing = if (fs.exists(target)) fs.read(target) { readUtf8() } else ""
+        // anlegen wie createIfNotExists, anhaengen wie mode=append: mit trennender Leerzeile
+        val body = if (existing.isBlank()) markdown else "\n" + markdown
+        fs.write(target) { writeUtf8(existing + body) }
+        true
+    } catch (_: Exception) {
         false
     }
 

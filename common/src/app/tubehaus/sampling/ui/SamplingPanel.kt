@@ -127,19 +127,36 @@ fun SamplingPanel(app: AppState, videoId: String, title: String, channel: String
                             settings.template.ifBlank { ObsidianExporter.DEFAULT_TEMPLATE },
                         )
                         val sent = mutableSetOf<String>()
-                        for (n in pending) {
-                            // wie beim erneuten Senden einer Notiz: Datum der Notiz, nicht das heutige
-                            val ok = exporter.export(
-                                n, n.dateTime.ifBlank { Sys.deDate(app.sampling.nowMs()) },
-                                dopenessText(app.sampling.store.rating(n.songKey)),
-                            )
-                            if (ok) {
-                                sent.add(n.id)
-                                delay(300) // Obsidian braucht einen Moment pro Link
+                        // zwei Wege: mit gesetztem Vault-Pfad direkt in die Dateien schreiben
+                        // (zuverlaessig, Deeplinks gehen in Serien leicht verloren), sonst wie
+                        // bisher Notiz fuer Notiz als obsidian://-Link - nur mit mehr Abstand,
+                        // damit Obsidian keine verwirft
+                        val root = settings.vaultPath.trim()
+                        if (root.isNotBlank()) {
+                            for (n in pending) {
+                                val ok = exporter.exportToVaultDir(
+                                    n, n.dateTime.ifBlank { Sys.deDate(app.sampling.nowMs()) },
+                                    dopenessText(app.sampling.store.rating(n.songKey)),
+                                    "", root.toPath(),
+                                )
+                                if (ok) sent.add(n.id)
+                            }
+                        } else {
+                            for (n in pending) {
+                                // wie beim erneuten Senden einer Notiz: Datum der Notiz, nicht das heutige
+                                val ok = exporter.export(
+                                    n, n.dateTime.ifBlank { Sys.deDate(app.sampling.nowMs()) },
+                                    dopenessText(app.sampling.store.rating(n.songKey)),
+                                )
+                                if (ok) {
+                                    sent.add(n.id)
+                                    delay(1000) // Obsidian verwirft Links, die zu schnell hintereinander kommen
+                                }
                             }
                         }
                         app.sampling.store.markObsidianSent(sent, app.sampling.nowMs())
-                        obsidianBatch = "${sent.size} von ${pending.size} gesendet"
+                        obsidianBatch = if (root.isNotBlank()) "${sent.size} von ${pending.size} in den Vault geschrieben"
+                                        else "${sent.size} von ${pending.size} gesendet"
                         obsidianBusy = false
                     }
                 }
