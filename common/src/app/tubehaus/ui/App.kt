@@ -416,6 +416,8 @@ internal fun Shell(app: AppState) {
                     for (t in RAIL_EXTRAS.filter { it in extras }.mapNotNull { railExtra(it) }) {
                         SmallRailItem(if (cur == t.screen) t.on else t.off, t.short, cur == t.screen) { app.go(t.screen) }
                     }
+                    // Samples: always in the tablet's rail (the top bar's button reaches them elsewhere)
+                    SmallRailItem(Sym.Lyrics.outline, tr("Samples"), cur == Screen.Samples) { app.go(Screen.Samples) }
                     val last = app.playback.video ?: app.store.lib.state.collectAsState().value.hist.firstOrNull()?.video()
                     if (last != null) SmallRailItem(Sym.History.outline, tr("Resume"), cur is Screen.Watch) {
                         if (app.playback.video?.id == last.id) app.go(Screen.Watch(last.id)) else app.watch(last)

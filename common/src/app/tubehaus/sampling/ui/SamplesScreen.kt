@@ -165,7 +165,16 @@ fun SamplesScreen(app: AppState) {
             items(shown) { s ->
                 Column(
                     Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp))
-                        .background(c.surfaceContainer).clickable { open = if (open == s.key) null else s.key }
+                        .background(c.surfaceContainer).clickable {
+                            // a click jumps to the video, at the newest note that has a timestamp (a song
+                            // without a video unfolds its notes, as the whole card did before)
+                            val vid = s.videoId
+                            if (vid != null) {
+                                val start = s.notes.firstNotNullOfOrNull { parseTimestamp(it.timestamp) }
+                                app.playback.open(Video(vid, s.title), startSec = start?.toLong())
+                                app.go(Screen.Watch(vid))
+                            } else open = if (open == s.key) null else s.key
+                        }
                         .padding(14.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -186,6 +195,11 @@ fun SamplesScreen(app: AppState) {
                         val vid = s.videoId
                         if (vid != null) IconButton(onClick = { app.go(Screen.Similar(vid, s.title)) }) {
                             Icon(Sym.Explore.outline, tr("Similar music"), modifier = Modifier.size(18.dp))
+                        }
+                        // the card's own click goes to the video: the notes unfold over this button
+                        IconButton(onClick = { open = if (open == s.key) null else s.key }) {
+                            Icon(if (open == s.key) Sym.KeyboardArrowUp.outline else Sym.KeyboardArrowDown.outline,
+                                tr("notes"), modifier = Modifier.size(18.dp))
                         }
                     }
                     if (open == s.key) Column(Modifier.padding(top = 8.dp)) {

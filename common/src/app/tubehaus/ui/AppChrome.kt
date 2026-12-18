@@ -199,6 +199,8 @@ internal fun TopBar(app: AppState, onMenu: (() -> Unit)? = null, page: Screen = 
                 if (app.bellShown()) NotifBell(app)
                 IconButton(onClick = { app.go(Screen.Search()) }) { Icon(Sym.Search.outline, tr("Search")) }
             }
+            // Samples: one step away on every page and device (the computer's side menu lists them too)
+            IconButton(onClick = { app.go(Screen.Samples) }) { Icon(Sym.Lyrics.outline, tr("Samples")) }
             // a computer: the bell beside the search box, as on YouTube's website
             if (!LocalCompact.current && !app.platform.touch && !app.platform.tv && app.bellShown()) NotifBell(app)
             // the person using it, with a quick switch to someone else (a TV asks who's watching instead)
