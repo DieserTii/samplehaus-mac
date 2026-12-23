@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tubehaus.ui.AppState
+import app.tubehaus.ui.Sym
 import app.tubehaus.ui.tr
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -173,6 +176,13 @@ fun WaveformStrip(app: AppState, modifier: Modifier = Modifier) {
                             color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp,
                             modifier = Modifier.align(Alignment.Center))
                     }
+                    // stimmt die Welle nicht zum Video: Video neu laden und die Welle von vorn rechnen
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 2.dp).size(22.dp)
+                        .clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.6f)).clickable {
+                            app.waveforms.reload(ui.videoId); app.playback.reload()
+                        }, contentAlignment = Alignment.Center) {
+                        Icon(Sym.Replay.outline, tr("Reload video"), Modifier.size(14.dp), tint = Color.White)
+                    }
                 }
                 if (ui.status == "loading") {
                     Box(Modifier.fillMaxWidth().padding(top = 2.dp)) { ProgressLine(ui.progress) }
@@ -188,7 +198,7 @@ fun WaveformSection(app: AppState) {
     val ui by app.waveforms.ui.collectAsState()
     if (ui.status == "none") return
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Waveform"), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(10.dp))
             when (ui.status) {
@@ -201,6 +211,9 @@ fun WaveformSection(app: AppState) {
                 }
                 "ready" -> if (ui.wf?.full == false) TextButton(onClick = { app.waveforms.start(ui.videoId) }) { Text(tr("Load waveform")) }
             }
+            Spacer(Modifier.weight(1f))
+            // stimmt die Welle nicht zum Video: Video neu laden und die Welle von vorn rechnen
+            TextButton(onClick = { app.waveforms.reload(ui.videoId); app.playback.reload() }) { Text(tr("Reload video")) }
         }
         val wf = ui.wf
         if (wf != null && (ui.status == "loading" || ui.status == "ready")) {

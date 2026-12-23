@@ -481,6 +481,14 @@ class Playback(private val app: AppState) {
 
     fun retry() { video?.let { Streams.forget(it.id); open(it, queue) } }
 
+    /** das Video neu laden (der Knopf an der Welle): den Stream neu holen und an der Stelle weiterspielen, wo es stand */
+    fun reload() {
+        val v = video ?: return
+        val at = player.state.value.positionMs
+        Streams.forget(v.id)
+        open(v, queue, startSec = if (at > 1000) at / 1000 else null)
+    }
+
     /** plays this and the next videos the [method] way ("" the usual order), from where this one is */
     fun playWith(method: String) {
         store.settings.update { it.copy(playMethod = method) }

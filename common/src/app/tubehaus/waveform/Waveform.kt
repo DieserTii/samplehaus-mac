@@ -350,6 +350,20 @@ class WaveformModel(private val platform: Platform, private val player: VideoPla
         job = null
     }
 
+    /**
+     * Neuladen (der Knopf an der Welle): die gesicherte Welle wegwerfen und von vorn rechnen -
+     * eine Welle, die nicht zum Video passt (falsche Dauer, falscher Stand), bekommt so keine
+     * zweite Chance. Der Knopf daneben laedt auch das Video selbst neu (Playback.reload).
+     */
+    fun reload(videoId: String) {
+        if (videoId.isEmpty() || !platform.canWaveform) return
+        job?.cancel()
+        job = null
+        runCatching { FileSystem.SYSTEM.delete(file(videoId)) }
+        _ui.value = WaveformUi(videoId = videoId)
+        start(videoId)
+    }
+
     private fun load(id: String): Waveform? = try {
         val f = file(id)
         if (!FileSystem.SYSTEM.exists(f)) null
