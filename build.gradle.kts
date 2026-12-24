@@ -5,8 +5,6 @@
 // Mac) compiles the same sources with Kotlin/Native; Java-only pieces live in common/jvm and
 // their iOS twins in common/ios.
 plugins {
-    id("com.android.application") version "8.10.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.2.0" apply false
     id("org.jetbrains.kotlin.jvm") version "2.2.0" apply false
     id("org.jetbrains.kotlin.multiplatform") version "2.2.0" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.0" apply false
