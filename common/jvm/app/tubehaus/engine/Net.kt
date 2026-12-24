@@ -112,6 +112,9 @@ object Net {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
+        // routers that answer video CDN names with 0.0.0.0 (filter) are bypassed via DNS-over-HTTPS,
+        // but only for those filtered answers – everything else keeps using the system resolver
+        .dns(DohDns)
         .sslSocketFactory(sslSocketFactory, trustManager)
         // the connected TubeHaus server's login, on requests to the server only (its streams, captions)
         .addInterceptor { chain ->
